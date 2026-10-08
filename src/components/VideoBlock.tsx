@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Block } from '../types';
 import { detectVideoEmbed } from '../lib/utils';
 import { Play, ExternalLink, Camera } from 'lucide-react';
@@ -12,6 +12,33 @@ interface VideoBlockProps {
 export const VideoBlock: React.FC<VideoBlockProps> = ({ block, locked, onUpdate }) => {
   const content = block.content || {};
   const videoInfo = detectVideoEmbed(content.url);
+
+  const [oembed, setOEmbed] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (videoInfo?.platform === 'instagram') {
+      fetch(`https://www.instagram.com/oembed?url=${encodeURIComponent(content.url || '')}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (!cancelled && data?.html) {
+            // Inject Instagram's embed script
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(data.html, 'text/html');
+            const script = doc.createElement('script');
+            script.async = true;
+            script.src = 'https://www.instagram.com/embeds.js';
+            doc.body.appendChild(script);
+            const sanitized = parser.serializeToString(doc).replace('<script', '<script type="text/babel"');
+            setOEmbed(sanitized);
+          }
+        })
+        .catch(() => {});
+      return () => {
+        cancelled = true;
+        setOEmbed(null);
+      };
+    }
+  }, [videoInfo?.platform, content.url]);
 
   return (
     <div className="w-full space-y-2">
@@ -51,13 +78,19 @@ export const VideoBlock: React.FC<VideoBlockProps> = ({ block, locked, onUpdate 
 
       {videoInfo && videoInfo.platform === 'instagram' && (
         <div className="relative w-full pb-[56.25%] rounded-xl overflow-hidden bg-black border border-border shadow-sm">
-          <iframe
-            src={videoInfo.embedUrl}
-            title="Publication Instagram"
-            className="absolute inset-0 w-full h-full border-0"
-            allow="autoplay; encrypted-media"
-            allowFullScreen
-          />
+          {oembed ? (
+            <div
+              className="absolute inset-0 w-full h-full"
+              dangerouslySetInnerHTML={{ __html: oembed }}
+            />
+          ) : (
+            <div className="absolute inset-0 flex items-center justify-center bg-surface">
+              <div className="text-center">
+                <Camera className="w-8 h-8 text-muted mx-auto mb-2" />
+                <p className="text-xs text-muted">Chargement de la publication Instagram...</p>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
