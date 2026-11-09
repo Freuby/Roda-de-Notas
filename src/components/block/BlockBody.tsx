@@ -14,6 +14,7 @@ interface BlockBodyProps {
   onOpenSongPicker: (blockId: string) => void;
   onToggleCollapse: (blockId: string) => void;
   onAddBlockAfter?: (block: Block) => void;
+  siblingBlocks?: Block[];
 }
 
 export const BlockBody: React.FC<BlockBodyProps> = ({
@@ -25,6 +26,7 @@ export const BlockBody: React.FC<BlockBodyProps> = ({
   onOpenSongPicker,
   onToggleCollapse,
   onAddBlockAfter,
+  siblingBlocks,
 }) => {
   const editable = (placeholder: string, className?: string) => (
     <BlockEditable
@@ -61,12 +63,16 @@ export const BlockBody: React.FC<BlockBodyProps> = ({
         </div>
       );
     case 'numbered':
-      return (
-        <div className="flex items-start gap-2.5 py-1 text-sm leading-relaxed">
-          <span className="text-green font-bold text-xs pt-0.5 select-none">{block.order_index + 1}.</span>
-          {editable('Élément de liste…')}
-        </div>
-      );
+          // Calculate index within the numbered list (among siblings of type 'numbered')
+          const numberedSiblings = siblingBlocks?.filter((b) => b.type === 'numbered') || [];
+          const numberedIndex = numberedSiblings.findIndex((b) => b.id === block.id);
+          const displayNumber = numberedIndex >= 0 ? numberedIndex + 1 : block.order_index + 1;
+          return (
+            <div className="flex items-start gap-2.5 py-1 text-sm leading-relaxed">
+              <span className="text-green font-bold text-xs pt-0.5 select-none">{displayNumber}.</span>
+              {editable('Élément de liste…')}
+            </div>
+          );
     case 'callout':
       return (
         <div className="bg-ochre-soft border border-ochre/40 rounded-xl p-3 text-center text-sm text-ink">

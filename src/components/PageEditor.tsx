@@ -121,37 +121,40 @@ export const PageEditor: React.FC<PageEditorProps> = ({
 
       {/* Blocks */}
       <div className="space-y-1">
-        {topLevelBlocks.map((b) => (
-          <div key={b.id}>
-            <BlockItem
-              block={b}
-              childBlocks={blocks.filter((child) => child.parent_block_id === b.id)}
-              locked={page.locked}
-              activeBlockId={activeBlockId}
-              commentsCount={(commentsMap[b.id] || []).length}
-              openCommentBlockId={openCommentBlockId}
-              openToggles={openToggles}
-              profileMap={profileMap}
-              onSelectBlock={onSelectBlock}
-              onUpdateContent={onUpdateBlockContent}
-              onChangeType={onChangeBlockType}
-              onDuplicate={onDuplicateBlock}
-              onMoveToPage={onMoveBlockToPage}
-              onDelete={onDeleteBlock}
-              onToggleComment={onToggleComment}
-              onOpenEmojiPicker={onOpenEmojiPicker}
-              onOpenSongPicker={onOpenSongPicker}
-              onToggleCollapse={onToggleCollapse}
-              onAddChildBlock={(parentId) => onAddBlock('paragraph', parentId)}
-              onAddBlockAfter={(block) =>
-                onAddBlock(
-                  block.type === 'bullet' || block.type === 'numbered' ? block.type : 'paragraph',
-                  block.parent_block_id || null,
-                  block.id
-                )
-              }
-              onReorderBlock={onReorderBlock}
-            />
+        {topLevelBlocks.map((b) => {
+                    const siblings = topLevelBlocks.filter((s) => s.id !== b.id);
+                    return (
+                      <div key={b.id}>
+                        <BlockItem
+                          block={b}
+                          childBlocks={blocks.filter((child) => child.parent_block_id === b.id)}
+                          siblingBlocks={siblings}
+                          locked={page.locked}
+                          activeBlockId={activeBlockId}
+                          commentsCount={(commentsMap[b.id] || []).length}
+                          openCommentBlockId={openCommentBlockId}
+                          openToggles={openToggles}
+                          profileMap={profileMap}
+                          onSelectBlock={onSelectBlock}
+                          onUpdateContent={onUpdateBlockContent}
+                          onChangeType={onChangeBlockType}
+                          onDuplicate={onDuplicateBlock}
+                          onMoveToPage={onMoveBlockToPage}
+                          onDelete={onDeleteBlock}
+                          onToggleComment={onToggleComment}
+                          onOpenEmojiPicker={onOpenEmojiPicker}
+                          onOpenSongPicker={onOpenSongPicker}
+                          onToggleCollapse={onToggleCollapse}
+                          onAddChildBlock={(parentId) => onAddBlock('paragraph', parentId)}
+                          onAddBlockAfter={(block) =>
+                            onAddBlock(
+                              block.type === 'bullet' || block.type === 'numbered' ? block.type : 'paragraph',
+                              block.parent_block_id || null,
+                              block.id
+                            )
+                          }
+                          onReorderBlock={onReorderBlock}
+                        />
 
             {/* Comments panel */}
             {openCommentBlockId === b.id && (

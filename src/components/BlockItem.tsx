@@ -7,6 +7,7 @@ import { BlockBody } from './block/BlockBody';
 interface BlockItemProps {
   block: Block;
   childBlocks?: Block[];
+  siblingBlocks?: Block[];
   locked?: boolean;
   activeBlockId: string | null;
   commentsCount: number;
@@ -30,27 +31,28 @@ interface BlockItemProps {
 
 export const BlockItem: React.FC<BlockItemProps> = (props) => {
   const {
-    block,
-    childBlocks = [],
-    locked,
-    activeBlockId,
-    commentsCount,
-    openToggles,
-    profileMap,
-    onSelectBlock,
-    onUpdateContent,
-    onChangeType,
-    onDuplicate,
-    onMoveToPage,
-    onDelete,
-    onToggleComment,
-    onOpenEmojiPicker,
-    onOpenSongPicker,
-    onToggleCollapse,
-    onAddChildBlock,
-    onAddBlockAfter,
-    onReorderBlock,
-  } = props;
+      block,
+      childBlocks = [],
+      siblingBlocks,
+      locked,
+      activeBlockId,
+      commentsCount,
+      openToggles,
+      profileMap,
+      onSelectBlock,
+      onUpdateContent,
+      onChangeType,
+      onDuplicate,
+      onMoveToPage,
+      onDelete,
+      onToggleComment,
+      onOpenEmojiPicker,
+      onOpenSongPicker,
+      onToggleCollapse,
+      onAddChildBlock,
+      onAddBlockAfter,
+      onReorderBlock,
+    } = props;
 
   const [dropPos, setDropPos] = useState<'before' | 'after' | null>(null);
   const [isHovered, setIsHovered] = useState(false);
@@ -129,42 +131,47 @@ export const BlockItem: React.FC<BlockItemProps> = (props) => {
         } transition-all duration-200 cursor-pointer`}
       >
         <BlockBody
-          block={block}
-          locked={locked}
-          isToggleOpen={isToggleOpen}
-          onSelectBlock={onSelectBlock}
-          onUpdateContent={onUpdateContent}
-          onOpenSongPicker={onOpenSongPicker}
-          onToggleCollapse={onToggleCollapse}
-          onAddBlockAfter={onAddBlockAfter}
-        />
+                          block={block}
+                          locked={locked}
+                          isToggleOpen={isToggleOpen}
+                          onSelectBlock={onSelectBlock}
+                          onUpdateContent={onUpdateContent}
+                          onOpenSongPicker={onOpenSongPicker}
+                          onToggleCollapse={onToggleCollapse}
+                          onAddBlockAfter={onAddBlockAfter}
+                          siblingBlocks={siblingBlocks}
+                        />
       </div>
 
       {isToggleOpen && (
-        <div className="ml-4 pl-3 border-l-2 border-green-soft mt-2 space-y-2 w-full">
-          {childBlocks.map((child) => (
-            <BlockItem
-              key={child.id}
-              {...props}
-              block={child}
-              childBlocks={[]}
-              commentsCount={0}
-            />
-          ))}
-          {!locked && (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                onAddChildBlock(block.id);
-              }}
-              className="text-xs text-muted hover:text-ink hover:bg-bg px-2 py-1 rounded-md flex items-center gap-1"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Ajouter un élément ici</span>
-            </button>
-          )}
-        </div>
-      )}
+              <div className="ml-4 pl-3 border-l-2 border-green-soft mt-2 space-y-2 w-full">
+                {childBlocks.map((child) => {
+                  const childSiblings = childBlocks.filter((s) => s.id !== child.id);
+                  return (
+                    <BlockItem
+                      key={child.id}
+                      {...props}
+                      block={child}
+                      childBlocks={[]}
+                      siblingBlocks={childSiblings}
+                      commentsCount={0}
+                    />
+                  );
+                })}
+                {!locked && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onAddChildBlock(block.id);
+                    }}
+                    className="text-xs text-muted hover:text-ink hover:bg-bg px-2 py-1 rounded-md flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Ajouter un élément ici</span>
+                  </button>
+                )}
+              </div>
+            )}
     </div>
   );
 };
