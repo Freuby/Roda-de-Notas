@@ -62,17 +62,42 @@ export const BlockBody: React.FC<BlockBodyProps> = ({
           {editable('Élément de liste…')}
         </div>
       );
-    case 'numbered':
-          // Calculate index within the numbered list (among siblings of type 'numbered')
-          const numberedSiblings = siblingBlocks?.filter((b) => b.type === 'numbered') || [];
-          const numberedIndex = numberedSiblings.findIndex((b) => b.id === block.id);
-          const displayNumber = numberedIndex >= 0 ? numberedIndex + 1 : block.order_index + 1;
-          return (
-            <div className="flex items-start gap-2.5 py-1 text-sm leading-relaxed">
-              <span className="text-green font-bold text-xs pt-0.5 select-none">{displayNumber}.</span>
-              {editable('Élément de liste…')}
-            </div>
-          );
+    case 'numbered': {
+      // Compute numbering only within the current contiguous run of 'numbered' blocks
+      // at the same level (same parent). This makes separate "list paragraphs" restart at 1.
+      const levelBlocks = siblingBlocks && siblingBlocks.length > 0 ? siblingBlocks : [];
+      const hasSelf = levelBlocks.some((b) => b.id === block.id);
+      const withSelf = hasSelf ? levelBlocks : [...levelBlocks, block];
+
+      // Sort defensively by order_index (blocks at the same level should already be ordered)
+      const sorted = [...withSelf].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
+
+      const idx = sorted.findIndex((b) => b.id === block.id);
+      if (idx === -1) {
+        // Fallback (should not happen)
+        return (
+          <div className="flex items-start gap-2.5 py-1 text-sm leading-relaxed">
+            <span className="text-green font-bold text-xs pt-0.5 select-none">1.</span>
+            {editable('Élément de liste…')}
+          </div>
+        );
+      }
+
+      // Walk backwards to the start of this numbered run
+      let runStart = idx;
+      while (runStart > 0 && sorted[runStart - 1].type === 'numbered') {
+        runStart--;
+      }
+
+      const displayNumber = idx - runStart + 1;
+
+      return (
+        <div className="flex items-start gap-2.5 py-1 text-sm leading-relaxed">
+          <span className="text-green font-bold text-xs pt-0.5 select-none">{displayNumber}.</span>
+          {editable('Élément de liste…')}
+        </div>
+      );
+    }
     case 'callout':
       return (
         <div className="bg-ochre-soft border border-ochre/40 rounded-xl p-3 text-center text-sm text-ink">

@@ -145,19 +145,16 @@ export const BlockItem: React.FC<BlockItemProps> = (props) => {
 
       {isToggleOpen && (
               <div className="ml-4 pl-3 border-l-2 border-green-soft mt-2 space-y-2 w-full">
-                {childBlocks.map((child) => {
-                  const childSiblings = childBlocks.filter((s) => s.id !== child.id);
-                  return (
-                    <BlockItem
-                      key={child.id}
-                      {...props}
-                      block={child}
-                      childBlocks={[]}
-                      siblingBlocks={childSiblings}
-                      commentsCount={0}
-                    />
-                  );
-                })}
+                {childBlocks.map((child) => (
+                  <BlockItem
+                    key={child.id}
+                    {...props}
+                    block={child}
+                    childBlocks={[]}
+                    siblingBlocks={childBlocks}
+                    commentsCount={0}
+                  />
+                ))}
                 {!locked && (
                   <button
                     onClick={(e) => {
