@@ -28,7 +28,8 @@ export const VideoBlock: React.FC<VideoBlockProps> = ({ block, locked, onUpdate 
             script.async = true;
             script.src = 'https://www.instagram.com/embeds.js';
             doc.body.appendChild(script);
-            const sanitized = parser.serializeToString(doc).replace('<script', '<script type="text/babel"');
+            const serializer = new XMLSerializer();
+            const sanitized = serializer.serializeToString(doc).replace('<script', '<script type=\"text/babel\"');
             setOEmbed(sanitized);
           }
         })
