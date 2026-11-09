@@ -122,82 +122,83 @@ export const PageEditor: React.FC<PageEditorProps> = ({
       {/* Blocks */}
       <div className="space-y-1">
         {topLevelBlocks.map((b) => {
-                    const siblings = topLevelBlocks.filter((s) => s.id !== b.id);
-                    return (
-                      <div key={b.id}>
-                        <BlockItem
-                          block={b}
-                          childBlocks={blocks.filter((child) => child.parent_block_id === b.id)}
-                          siblingBlocks={siblings}
-                          locked={page.locked}
-                          activeBlockId={activeBlockId}
-                          commentsCount={(commentsMap[b.id] || []).length}
-                          openCommentBlockId={openCommentBlockId}
-                          openToggles={openToggles}
-                          profileMap={profileMap}
-                          onSelectBlock={onSelectBlock}
-                          onUpdateContent={onUpdateBlockContent}
-                          onChangeType={onChangeBlockType}
-                          onDuplicate={onDuplicateBlock}
-                          onMoveToPage={onMoveBlockToPage}
-                          onDelete={onDeleteBlock}
-                          onToggleComment={onToggleComment}
-                          onOpenEmojiPicker={onOpenEmojiPicker}
-                          onOpenSongPicker={onOpenSongPicker}
-                          onToggleCollapse={onToggleCollapse}
-                          onAddChildBlock={(parentId) => onAddBlock('paragraph', parentId)}
-                          onAddBlockAfter={(block) =>
-                            onAddBlock(
-                              block.type === 'bullet' || block.type === 'numbered' ? block.type : 'paragraph',
-                              block.parent_block_id || null,
-                              block.id
-                            )
-                          }
-                          onReorderBlock={onReorderBlock}
-                        />
+          const siblings = topLevelBlocks.filter((s) => s.id !== b.id);
+          return (
+            <div key={b.id}>
+              <BlockItem
+                block={b}
+                childBlocks={blocks.filter((child) => child.parent_block_id === b.id)}
+                siblingBlocks={siblings}
+                locked={page.locked}
+                activeBlockId={activeBlockId}
+                commentsCount={(commentsMap[b.id] || []).length}
+                openCommentBlockId={openCommentBlockId}
+                openToggles={openToggles}
+                profileMap={profileMap}
+                onSelectBlock={onSelectBlock}
+                onUpdateContent={onUpdateBlockContent}
+                onChangeType={onChangeBlockType}
+                onDuplicate={onDuplicateBlock}
+                onMoveToPage={onMoveBlockToPage}
+                onDelete={onDeleteBlock}
+                onToggleComment={onToggleComment}
+                onOpenEmojiPicker={onOpenEmojiPicker}
+                onOpenSongPicker={onOpenSongPicker}
+                onToggleCollapse={onToggleCollapse}
+                onAddChildBlock={(parentId) => onAddBlock('paragraph', parentId)}
+                onAddBlockAfter={(block) =>
+                  onAddBlock(
+                    block.type === 'bullet' || block.type === 'numbered' ? block.type : 'paragraph',
+                    block.parent_block_id || null,
+                    block.id
+                  )
+                }
+                onReorderBlock={onReorderBlock}
+              />
 
-            {/* Comments panel */}
-            {openCommentBlockId === b.id && (
-              <div className="my-2 p-3 bg-surface border border-border rounded-xl shadow-sm space-y-2">
-                <div className="space-y-2 max-h-48 overflow-y-auto">
-                  {(commentsMap[b.id] || []).length === 0 ? (
-                    <p className="text-xs text-muted italic">Aucun commentaire.</p>
-                  ) : (
-                    (commentsMap[b.id] || []).map((c) => (
-                      <div key={c.id} className="text-xs">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-green">
-                            {profileMap[c.user_id] || 'Inconnu'}
-                          </span>
-                          <span className="text-[10px] text-muted">{fmtDate(c.created_at)}</span>
+              {/* Comments panel */}
+              {openCommentBlockId === b.id && (
+                <div className="my-2 p-3 bg-surface border border-border rounded-xl shadow-sm space-y-2">
+                  <div className="space-y-2 max-h-48 overflow-y-auto">
+                    {(commentsMap[b.id] || []).length === 0 ? (
+                      <p className="text-xs text-muted italic">Aucun commentaire.</p>
+                    ) : (
+                      (commentsMap[b.id] || []).map((c) => (
+                        <div key={c.id} className="text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-green">
+                              {profileMap[c.user_id] || 'Inconnu'}
+                            </span>
+                            <span className="text-[10px] text-muted">{fmtDate(c.created_at)}</span>
+                          </div>
+                          <div className="text-ink mt-0.5">{c.content}</div>
                         </div>
-                        <div className="text-ink mt-0.5">{c.content}</div>
-                      </div>
-                    ))
-                  )}
+                      ))
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 pt-2 border-t border-border">
+                    <input
+                      type="text"
+                      placeholder="Ajouter un commentaire…"
+                      value={commentInput}
+                      onChange={(e) => setCommentInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSendComment(b.id);
+                      }}
+                      className="flex-1 text-xs px-2.5 py-1.5 bg-bg border border-border rounded-lg outline-none focus:border-green text-ink"
+                    />
+                    <button
+                      onClick={() => handleSendComment(b.id)}
+                      className="bg-green text-white p-1.5 rounded-lg text-xs hover:bg-green-light"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-2 pt-2 border-t border-border">
-                  <input
-                    type="text"
-                    placeholder="Ajouter un commentaire…"
-                    value={commentInput}
-                    onChange={(e) => setCommentInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSendComment(b.id);
-                    }}
-                    className="flex-1 text-xs px-2.5 py-1.5 bg-bg border border-border rounded-lg outline-none focus:border-green text-ink"
-                  />
-                  <button
-                    onClick={() => handleSendComment(b.id)}
-                    className="bg-green text-white p-1.5 rounded-lg text-xs hover:bg-green-light"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        ))}
+              )}
+            </div>
+          );
+        })}
       </div>
 
       {/* Add block button */}
@@ -212,8 +213,8 @@ export const PageEditor: React.FC<PageEditorProps> = ({
           </button>
         </div>
       )}
-      </div>
-      </div>
     </div>
+  </div>
+</div>
   );
 };
