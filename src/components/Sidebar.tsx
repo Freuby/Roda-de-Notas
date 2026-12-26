@@ -18,6 +18,7 @@ import {
   Moon,
   Sun,
   Search,
+  Users,
 } from 'lucide-react';
 import { SPACE_ICONS } from './Icons';
 import { supabase } from '../lib/supabase';
@@ -51,6 +52,8 @@ interface SidebarProps {
   onMoveSpace: (space: Space, direction: -1 | 1) => void;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  isAdmin?: boolean;
+  onOpenMembers?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -81,6 +84,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onMoveSpace,
   theme,
   onToggleTheme,
+  isAdmin = false,
+  onOpenMembers,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [activeSpaceMenuId, setActiveSpaceMenuId] = useState<string | null>(null);
@@ -244,6 +249,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span className="flex-1 text-left">Rechercher…</span>
             <kbd className="text-[10px] bg-surface px-1.5 py-0.5 rounded border border-border text-muted">⌘K</kbd>
           </button>
+          {isAdmin && onOpenMembers && (
+            <button
+              onClick={() => {
+                onOpenMembers();
+                onClose();
+              }}
+              className="mt-2 w-full flex items-center gap-2.5 px-3 py-2 bg-bg hover:border-capoeiraBlue border border-border rounded-xl text-xs text-ink transition-colors"
+            >
+              <Users className="w-3.5 h-3.5 flex-shrink-0 text-capoeiraBlue" />
+              <span className="flex-1 text-left font-medium">Membres</span>
+            </button>
+          )}
         </div>
 
         {/* Scrollable content */}

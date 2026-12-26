@@ -9,6 +9,18 @@ export function normalize(s: string): string {
   return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+export function memberDisplayName(member: {
+  id: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+}): string {
+  const name = [member.first_name, member.last_name].filter(Boolean).join(' ');
+  if (name) return name;
+  if (member.email) return member.email;
+  return `Utilisateur (${member.id.slice(0, 8)})`;
+}
+
 export function fmtDate(iso?: string): string {
   if (!iso) return '';
   const d = new Date(iso);
