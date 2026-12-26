@@ -39,15 +39,20 @@ export const App: React.FC = () => {
   const search = useSearch();
   const history = useBlockHistory();
 
+  const currentPage = data.pages.find((p) => p.id === data.currentPageId);
+  const pageLocked = Boolean(currentPage?.locked);
+
   // Wrapped update functions that record history before mutating
   const updateBlockContentWithHistory = useCallback((block: Block, patch: any) => {
+    if (pageLocked) return;
     if (!history.isApplying()) {
       history.recordChange(block, { content: { ...block.content, ...patch } });
     }
     data.handleUpdateBlockContent(block, patch);
-  }, [history, data]);
+  }, [history, data, pageLocked]);
 
   const changeBlockTypeWithHistory = useCallback((block: Block, type: BlockType) => {
+    if (pageLocked) return;
     if (!history.isApplying()) {
       const previousContent = block.content ? { ...block.content } : {};
       history.recordChange(block, { type, content: previousContent });
@@ -55,7 +60,7 @@ export const App: React.FC = () => {
     data.handleChangeBlockType(block, type, (id) => {
       if (type === 'song') setSongPickerBlockId(id);
     });
-  }, [history, data]);
+  }, [history, data, pageLocked]);
 
   // --- Navigation helpers ---
   const navigateBlock = useCallback(
@@ -79,6 +84,7 @@ export const App: React.FC = () => {
   );
 
   const undoBlock = useCallback(async () => {
+    if (pageLocked) return;
     const entry = history.undo();
     if (!entry) return;
 
@@ -186,9 +192,10 @@ export const App: React.FC = () => {
     }
 
     setToastMessage('Annulé');
-  }, [history, data]);
+  }, [history, data, pageLocked]);
 
   const redoBlock = useCallback(async () => {
+    if (pageLocked) return;
     const entry = history.redo();
     if (!entry) return;
 
@@ -261,9 +268,10 @@ export const App: React.FC = () => {
     }
 
     setToastMessage('Répété');
-  }, [history, data]);
+  }, [history, data, pageLocked]);
 
   const deleteActiveBlock = useCallback(async () => {
+    if (pageLocked) return;
     const block = data.blocks.find((b) => b.id === activeBlockId);
     if (!block) return;
 
@@ -294,12 +302,13 @@ export const App: React.FC = () => {
 
     setActiveBlockId(null);
     setToastMessage('Bloc supprimé');
-  }, [data, activeBlockId, history]);
+  }, [data, activeBlockId, history, pageLocked]);
 
   // Wrapped delete that records history (used by trash icon on blocks)
   // Captures direct children (for toggles etc.) so undo can restore the whole subtree.
   // We bypass the confirm in handleDeleteBlock because the user already clicked delete.
   const deleteBlockWithHistory = useCallback(async (block: Block) => {
+    if (pageLocked) return;
     const children = data.blocks.filter((b) => b.parent_block_id === block.id);
     const childSnapshots = children.map((c) => ({
       id: c.id,
@@ -322,7 +331,7 @@ export const App: React.FC = () => {
     data.setBlocks((prev: Block[]) =>
       prev.filter((b) => b.id !== block.id && b.parent_block_id !== block.id)
     );
-  }, [history, data]);
+  }, [history, data, pageLocked]);
 
   // History state (useful for future UI indicators)
   const canUndo = history.canUndo;
@@ -334,6 +343,7 @@ export const App: React.FC = () => {
     activeBlockId,
     blockHistory: history.blockHistory,
     historyIndex: history.historyIndex,
+    pageLocked,
     setActiveBlockId,
     setToastMessage,
     navigateBlock,
@@ -494,6 +504,7 @@ export const App: React.FC = () => {
   // --- Song picker handler ---
   const handleSongSelect = useCallback((song: Song) => {
       if (!songPickerBlockId) return;
+      if (pageLocked) return;
       const block = data.blocks.find((b) => b.id === songPickerBlockId);
       if (block) {
         const patch = {
@@ -511,7 +522,7 @@ export const App: React.FC = () => {
       }
       setSongPickerBlockId(null);
       setToastMessage('Chant sélectionné ✓');
-    }, [songPickerBlockId, data, history]);
+    }, [songPickerBlockId, data, history, pageLocked]);
   
     const handleOpenSearch = useCallback(() => {
       setShowGlobalSearch(true);
@@ -521,6 +532,7 @@ export const App: React.FC = () => {
   // --- Emoji picker handler ---
   const handleEmojiSelect = useCallback((emoji: string) => {
     if (!emojiPickerBlockId) return;
+    if (pageLocked) return;
     const block = data.blocks.find((b) => b.id === emojiPickerBlockId);
     if (block) {
       const current = block.content?.text || '';
@@ -533,7 +545,7 @@ export const App: React.FC = () => {
       data.handleUpdateBlockContent(block, patch);
     }
     setEmojiPickerBlockId(null);
-  }, [emojiPickerBlockId, data, history]);
+  }, [emojiPickerBlockId, data, history, pageLocked]);
 
   // --- Toast auto-clear ---
   useEffect(() => {
@@ -641,35 +653,44 @@ export const App: React.FC = () => {
               onChangeBlockType={(b, type) => {
                 changeBlockTypeWithHistory(b, type);
               }}
-              onDuplicateBlock={async (b) => { await data.handleDuplicateBlock(b); setToastMessage('Bloc dupliqué ✓'); }}
-              onMoveBlockToPage={(b) => setMovingBlock(b)}
+              onDuplicateBlock={async (b) => {
+                if (pageLocked) return;
+                await data.handleDuplicateBlock(b);
+                setToastMessage('Bloc dupliqué ✓');
+              }}
+              onMoveBlockToPage={(b) => {
+                if (pageLocked) return;
+                setMovingBlock(b);
+              }}
               onDeleteBlock={deleteBlockWithHistory}
-              onAddBlock={(type, parentId, afterBlockId) => {
-                data.handleAddBlock(type, parentId, (id) => {
+              onAddBlock={async (type, parentId, afterBlockId) => {
+                if (pageLocked) return;
+                const created = await data.handleAddBlock(type, parentId, (id) => {
                   if (type === 'song') setSongPickerBlockId(id);
-                  // Record creation for undo (after the block is in state)
-                  setTimeout(() => {
-                    const newBlock = data.blocks.find((b) => b.id === id);
-                    if (newBlock) {
-                      if (history.recordCreation) {
-                        history.recordCreation(newBlock);
-                      } else {
-                        history.recordChange(newBlock, undefined, 'create');
-                      }
-                    }
-                  }, 30);
                 }, afterBlockId);
+                if (created) {
+                  history.recordCreation(created);
+                }
               }}
               onToggleComment={(id) => data.setOpenCommentBlockId(data.openCommentBlockId === id ? null : id)}
               onAddComment={data.handleAddComment}
-              onOpenEmojiPicker={(blockId) => setEmojiPickerBlockId(blockId)}
-              onOpenSongPicker={(blockId) => setSongPickerBlockId(blockId)}
+              onOpenEmojiPicker={(blockId) => {
+                if (pageLocked) return;
+                setEmojiPickerBlockId(blockId);
+              }}
+              onOpenSongPicker={(blockId) => {
+                if (pageLocked) return;
+                setSongPickerBlockId(blockId);
+              }}
               onToggleCollapse={(id) => {
                 const next = new Set(data.openToggles);
                 if (next.has(id)) next.delete(id); else next.add(id);
                 data.setOpenToggles(next);
               }}
-              onReorderBlock={data.handleReorderBlock}
+              onReorderBlock={(draggedId, targetId, position) => {
+                if (pageLocked) return;
+                data.handleReorderBlock(draggedId, targetId, position);
+              }}
             />
         )}
       </main>
@@ -680,6 +701,7 @@ export const App: React.FC = () => {
           block={movingBlock}
           pages={data.pages}
           onMove={(targetPageId) => {
+            if (pageLocked) return;
             data.handleMoveBlockToPage(movingBlock, targetPageId);
             setMovingBlock(null);
             setToastMessage('Bloc déplacé ✓');
