@@ -1,6 +1,8 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { supabase } from './lib/supabase';
 import { AuthScreen } from './components/AuthScreen';
+import { PendingAccessScreen } from './components/PendingAccessScreen';
+import { MembersModal } from './components/MembersModal';
 import { Sidebar } from './components/Sidebar';
 import { PageEditor } from './components/PageEditor';
 import { EmptyState } from './components/EmptyState';
@@ -17,12 +19,16 @@ import { useTheme } from './hooks/useTheme';
 import { useSearch, SearchResult } from './hooks/useSearch';
 import { MobileTopbar } from './components/MobileTopbar';
 import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { Block, Space, NotificationItem, Song, BlockType } from './types';
+import { Block, Space, NotificationItem, Song, BlockType, Profile } from './types';
 
 export const App: React.FC = () => {
   // --- Core state ---
   const [session, setSession] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [showMembers, setShowMembers] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeBlockId, setActiveBlockId] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -35,7 +41,8 @@ export const App: React.FC = () => {
 
   // --- Hooks ---
   const { theme, toggleTheme } = useTheme();
-  const data = useRodaData(session, setToastMessage);
+  const hasRodaAccess = Boolean(session && profile?.can_edit_roda);
+  const data = useRodaData(hasRodaAccess ? session : null, setToastMessage);
   const search = useSearch();
   const history = useBlockHistory();
 
@@ -330,7 +337,7 @@ export const App: React.FC = () => {
 
   // --- Keyboard shortcuts ---
   useKeyboardShortcuts({
-    session,
+    session: hasRodaAccess ? session : null,
     activeBlockId,
     blockHistory: history.blockHistory,
     historyIndex: history.historyIndex,
@@ -543,12 +550,61 @@ export const App: React.FC = () => {
     }
   }, [toastMessage]);
 
+  const profileRequestRef = useRef(0);
+
+  const loadCurrentProfile = useCallback(async (userId: string, fallbackEmail?: string | null) => {
+    const requestId = ++profileRequestRef.current;
+    setProfileLoading(true);
+    setProfileError(null);
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('id, first_name, last_name, email, role, can_edit_roda')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (requestId !== profileRequestRef.current) return;
+
+    if (error) {
+      console.error(error);
+      setProfileError("Impossible de vérifier ton accès. Réessaie dans un instant.");
+      setProfileLoading(false);
+      return;
+    }
+
+    if (!data) {
+      setProfile({
+        id: userId,
+        first_name: null,
+        last_name: null,
+        email: fallbackEmail ?? null,
+        role: 'user',
+        can_edit_roda: false,
+      });
+    } else {
+      setProfile(data as Profile);
+    }
+    setProfileLoading(false);
+  }, []);
+
   // --- Init auth ---
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setLoading(false); });
     const { data: listener } = supabase.auth.onAuthStateChange((_e, ns) => { setSession(ns); setLoading(false); });
     return () => listener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    if (!session?.user?.id) {
+      profileRequestRef.current += 1;
+      setProfile(null);
+      setProfileError(null);
+      setProfileLoading(false);
+      setShowMembers(false);
+      return;
+    }
+    setProfile(null);
+    loadCurrentProfile(session.user.id, session.user.email);
+  }, [session?.user?.id, session?.user?.email, loadCurrentProfile]);
 
   // Clear undo/redo history when switching pages (avoids confusing cross-page undos)
   useEffect(() => {
@@ -560,6 +616,31 @@ export const App: React.FC = () => {
   // --- Loading / Auth ---
   if (loading) return <div className="flex h-screen items-center justify-center bg-bg text-muted font-display text-sm">Chargement de la roda…</div>;
   if (!session) return <AuthScreen />;
+  if (!profile && !profileError) {
+    return <div className="flex h-screen items-center justify-center bg-bg text-muted font-display text-sm">Chargement de la roda…</div>;
+  }
+  if (!profile && profileError) {
+    return (
+      <PendingAccessScreen
+        checking={profileLoading}
+        error={profileError}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onCheckAccess={() => loadCurrentProfile(session.user.id, session.user.email)}
+      />
+    );
+  }
+  if (!profile?.can_edit_roda) {
+    return (
+      <PendingAccessScreen
+        checking={profileLoading}
+        error={profileError}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onCheckAccess={() => loadCurrentProfile(session.user.id, session.user.email)}
+      />
+    );
+  }
 
   const activeSpace = data.spaces.find((s) => s.id === data.currentSpaceId);
   const activePage = data.pages.find((p) => p.id === data.currentPageId);
@@ -602,6 +683,8 @@ export const App: React.FC = () => {
         onOpenSearch={handleOpenSearch}
         theme={theme}
         onToggleTheme={toggleTheme}
+        isAdmin={profile?.role === 'admin'}
+        onOpenMembers={() => setShowMembers(true)}
       />
 
       <main className="flex-1 overflow-y-auto pt-14 md:pt-0">
@@ -717,6 +800,13 @@ export const App: React.FC = () => {
             setShowGlobalSearch(false);
             search.setQuery('');
           }}
+        />
+      )}
+
+      {showMembers && profile?.role === 'admin' && (
+        <MembersModal
+          currentUserId={session.user.id}
+          onClose={() => setShowMembers(false)}
         />
       )}
 

@@ -10,11 +10,15 @@ export type BlockType =
   | 'song'
   | 'divider';
 
+export type UserRole = 'user' | 'admin';
+
 export interface Profile {
   id: string;
-  first_name?: string;
-  last_name?: string;
-  email?: string;
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  role?: UserRole;
+  can_edit_roda?: boolean;
 }
 
 export interface Space {
