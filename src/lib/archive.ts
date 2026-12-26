@@ -1,6 +1,14 @@
 import { Space, Page, Block } from '../types';
 import { SONG_CATEGORIES } from './utils';
 
+const esc = (s: string) =>
+  (s || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
 export function downloadSpaceArchive(space: Space, pages: Page[], blocks: Block[]) {
   const blocksByPage: Record<string, Block[]> = {};
   blocks.forEach((b) => {
@@ -12,8 +20,6 @@ export function downloadSpaceArchive(space: Space, pages: Page[], blocks: Block[
     const c = b.content || {};
     const indent = depth * 20;
     let inner = '';
-    const esc = (s: string) =>
-      (s || '').replace(/&/g, '&').replace(/</g, '<').replace(/>/g, '>').replace(/"/g, '&quot;');
 
     switch (b.type) {
       case 'heading':
@@ -86,7 +92,7 @@ export function downloadSpaceArchive(space: Space, pages: Page[], blocks: Block[
         .sort((a, b) => a.order_index - b.order_index);
       const allPageBlocks = blocksByPage[p.id] || [];
       return `<section style="margin-bottom:48px;padding-bottom:24px;border-bottom:2px solid #E3DCC9;">
-      <h1 style="font-size:26px;margin-bottom:4px;color:#1A3C2F;">${p.title || 'Sans titre'}</h1>
+      <h1 style="font-size:26px;margin-bottom:4px;color:#1A3C2F;">${esc(p.title || 'Sans titre')}</h1>
       <div>${pageBlocks.map((b) => renderArchiveBlock(b, allPageBlocks, 0)).join('')}</div>
     </section>`;
     })
@@ -100,7 +106,7 @@ export function downloadSpaceArchive(space: Space, pages: Page[], blocks: Block[
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Archive — ${space.name}</title>
+<title>Archive — ${esc(space.name)}</title>
 <style>
   body { 
     font-family:'Segoe UI', system-ui, -apple-system, sans-serif; 
@@ -144,7 +150,7 @@ export function downloadSpaceArchive(space: Space, pages: Page[], blocks: Block[
 </head>
 <body>
   <div class="archive-header">
-    <h1 style="margin: 0; font-size: 28px;">🪘 ${space.name}</h1>
+    <h1 style="margin: 0; font-size: 28px;">🪘 ${esc(space.name)}</h1>
     <p>Archive Roda de Notas — générée le ${new Date().toLocaleDateString('fr-FR', {
       day: 'numeric',
       month: 'long',
@@ -153,7 +159,7 @@ export function downloadSpaceArchive(space: Space, pages: Page[], blocks: Block[
   </div>
   
   <div class="archive-metadata">
-    <strong>Créé par:</strong> ${space.created_by}<br>
+    <strong>Créé par:</strong> ${esc(space.created_by)}<br>
     <strong>Date de création:</strong> ${new Date(space.created_at || '').toLocaleDateString('fr-FR')}<br>
     <strong>Total des blocs:</strong> ${blocks.length}<br>
     <strong>Type de contenu:</strong> ${pages.reduce((sum, p) => sum + (blocksByPage[p.id]?.length || 0), 0)} éléments

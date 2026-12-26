@@ -331,14 +331,52 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
       .order('order_index');
     ok({ error: sourceError }, "Les blocs du cours n'ont pas pu être copiés");
     if (sourceBlocks && sourceBlocks.length > 0) {
-      const copyRes = await supabase.from('blocks').insert(
-        sourceBlocks.map((b) => ({
-          page_id: newPage.id, type: b.type, content: b.content,
-          parent_block_id: b.parent_block_id, order_index: b.order_index,
-          created_by: session.user.id,
-        }))
-      );
-      ok(copyRes, "Les blocs du cours n'ont pas pu être copiés");
+      const blockIdMap: Record<string, string> = {};
+      const remaining = [...sourceBlocks];
+      let copyFailed = false;
+
+      // Insert parents before children so parent_block_id can be remapped
+      // onto the newly created toggle (or other parent) on the duplicated page.
+      while (remaining.length > 0) {
+        const ready = remaining.filter(
+          (b) => !b.parent_block_id || blockIdMap[b.parent_block_id]
+        );
+        if (ready.length === 0) {
+          copyFailed = true;
+          break;
+        }
+
+        for (const b of ready) {
+          const remappedParent = b.parent_block_id ? blockIdMap[b.parent_block_id] : null;
+          const { data: copied, error: copyError } = await supabase
+            .from('blocks')
+            .insert({
+              page_id: newPage.id,
+              type: b.type,
+              content: b.content,
+              parent_block_id: remappedParent,
+              order_index: b.order_index,
+              created_by: session.user.id,
+            })
+            .select()
+            .single();
+          if (!ok({ error: copyError }, "Les blocs du cours n'ont pas pu être copiés") || !copied) {
+            copyFailed = true;
+            break;
+          }
+          blockIdMap[b.id] = copied.id;
+        }
+
+        if (copyFailed) break;
+        const readyIds = new Set(ready.map((b) => b.id));
+        for (let i = remaining.length - 1; i >= 0; i--) {
+          if (readyIds.has(remaining[i].id)) remaining.splice(i, 1);
+        }
+      }
+
+      if (copyFailed && remaining.length > 0) {
+        ok({ error: { message: 'unmapped parent_block_id' } }, "Les blocs du cours n'ont pas pu être copiés");
+      }
     }
     setPages((prev) => [...prev, newPage]);
     setCurrentPageId(newPage.id);
@@ -354,8 +392,14 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
     if (currentPageId === page.id) setCurrentPageId(remaining[0]?.id || null);
   };
 
+  const isCurrentPageLocked = () => {
+    const page = pages.find((p) => p.id === currentPageId);
+    return Boolean(page?.locked);
+  };
+
   const handleUpdatePageTitle = async (title: string) => {
         if (!currentPageId || currentPageId === '__repertoire__') return;
+        if (isCurrentPageLocked()) return;
         const now = new Date().toISOString();
         setPages((prev) => prev.map((p) => (p.id === currentPageId ? { ...p, title, updated_at: now } : p)));
         ok(await supabase.from('pages').update({ title, updated_at: now }).eq('id', currentPageId));
@@ -404,6 +448,7 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
     afterBlockId?: string
   ) => {
     if (!currentPageId || currentPageId === '__repertoire__') return;
+    if (isCurrentPageLocked()) return;
     const siblings = blocks.filter((b) => (b.parent_block_id || null) === (parentBlockId || null));
     const maxOrder = siblings.reduce((m, b) => Math.max(m, b.order_index || 0), -1);
     const afterBlock = afterBlockId ? blocks.find((b) => b.id === afterBlockId) : undefined;
@@ -447,12 +492,14 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
       } else {
         setBlocks((prev) => [...prev, data]);
       }
-      if (type === 'song' && onSongPickNeeded) onSongPickNeeded(data.id);
+      if (onSongPickNeeded) onSongPickNeeded(data.id);
       if (type === 'toggle') setOpenToggles((prev) => new Set([...prev, data.id]));
+      return data as Block;
     }
   };
 
   const handleUpdateBlockContent = async (block: Block, patch: any) => {
+    if (isCurrentPageLocked()) return;
     const nextContent = { ...block.content, ...patch };
     const now = new Date().toISOString();
     setBlocks((prev) => prev.map((b) =>
@@ -472,6 +519,7 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
     type: BlockType,
     onSongPickNeeded?: (blockId: string) => void
   ) => {
+    if (isCurrentPageLocked()) return;
     let newContent: any = { text: block.content?.text || '' };
     if (type === 'callout') newContent = { text: block.content?.text || '', emoji: '💡' };
     if (type === 'video') newContent = { url: block.content?.url || '', caption: '' };
@@ -486,6 +534,7 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
   };
 
   const handleDuplicateBlock = async (block: Block) => {
+    if (isCurrentPageLocked()) return;
     const { data, error } = await supabase
       .from('blocks')
       .insert({
@@ -500,6 +549,7 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
   };
 
   const handleMoveBlockToPage = async (block: Block, targetPageId: string) => {
+    if (isCurrentPageLocked()) return;
     const { data: targetBlocks } = await supabase
       .from('blocks')
       .select('order_index')
@@ -516,6 +566,7 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
   };
 
   const handleDeleteBlock = async (block: Block) => {
+    if (isCurrentPageLocked()) return;
     if (!confirm('Supprimer ce bloc ?')) return;
     const res = await supabase.from('blocks').delete().eq('id', block.id);
     if (!ok(res, 'Impossible de supprimer le bloc')) return;
@@ -523,6 +574,7 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
   };
 
   const handleReorderBlock = async (draggedId: string, targetId: string, position: 'before' | 'after') => {
+    if (isCurrentPageLocked()) return;
     const dragged = blocks.find((b) => b.id === draggedId);
     const target = blocks.find((b) => b.id === targetId);
     if (!dragged || !target || dragged.parent_block_id || target.parent_block_id) return;
@@ -549,6 +601,7 @@ export function useRodaData(session: any, notify?: (message: string) => void) {
 
   const handleTogglePrerequisite = async (prereqId: string) => {
     if (!currentPageId || currentPageId === '__repertoire__') return;
+    if (isCurrentPageLocked()) return;
     const exists = pagePrereqIds.has(prereqId);
     const next = new Set(pagePrereqIds);
     if (exists) {

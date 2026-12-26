@@ -5,9 +5,10 @@ interface KeyboardShortcutsOptions {
   activeBlockId: string | null;
   blockHistory: any[];
   historyIndex: number;
+  pageLocked?: boolean;
   setActiveBlockId: (id: string | null) => void;
   setToastMessage: (msg: string | null) => void;
-  navigateBlock: (dir: 'up' | 'down' | 'left' | 'right') => void;
+    navigateBlock: (dir: 'up' | 'down' | 'left' | 'right') => void;
   undoBlock: () => void;
   redoBlock: () => void;
   deleteActiveBlock: () => void;
@@ -19,6 +20,7 @@ export function useKeyboardShortcuts({
   activeBlockId,
   blockHistory,
   historyIndex,
+  pageLocked,
   setActiveBlockId,
   setToastMessage,
   navigateBlock,
@@ -76,9 +78,10 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      // Cmd/Ctrl + Z — undo / redo
+      // Cmd/Ctrl + Z — undo / redo (blocked on locked pages)
       if ((e.metaKey || e.ctrlKey) && e.key === 'z') {
         e.preventDefault();
+        if (pageLocked) return;
         if (e.shiftKey) {
           redoBlock();
         } else {
@@ -87,14 +90,15 @@ export function useKeyboardShortcuts({
         return;
       }
 
-      // Delete / Backspace — delete active block
+      // Delete / Backspace — delete active block (blocked on locked pages)
       if ((e.key === 'Delete' || e.key === 'Backspace') && activeBlockId) {
         e.preventDefault();
+        if (pageLocked) return;
         deleteActiveBlock();
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [session, activeBlockId, blockHistory, historyIndex, openGlobalSearch]);
+  }, [session, activeBlockId, blockHistory, historyIndex, openGlobalSearch, pageLocked]);
 }
