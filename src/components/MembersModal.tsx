@@ -6,12 +6,15 @@ import { memberDisplayName, normalize } from '../lib/utils';
 
 interface MembersModalProps {
   currentUserId: string;
+  canManageRoda: boolean;
+  canManageCapocanto: boolean;
   onClose: () => void;
 }
 
-type PermissionField = 'roda' | 'capocanto' | 'admin';
+type PermissionField = 'roda' | 'rodaAdmin' | 'capocanto' | 'capoAdmin';
 
-const PROFILE_COLUMNS = 'id, first_name, last_name, email, role, can_edit_roda, can_access_capocanto';
+const PROFILE_COLUMNS =
+  'id, first_name, last_name, email, role, can_edit_roda, is_roda_admin, can_access_capocanto';
 
 function asProfileRow(data: unknown): Profile | null {
   if (!data) return null;
@@ -20,17 +23,34 @@ function asProfileRow(data: unknown): Profile | null {
   return null;
 }
 
+function hasRodaAccess(member: Profile): boolean {
+  return Boolean(member.can_edit_roda || member.is_roda_admin);
+}
+
+function hasCapocantoAccess(member: Profile): boolean {
+  return Boolean(member.can_access_capocanto || member.role === 'admin');
+}
+
 function isPendingAccess(member: Profile): boolean {
-  return !member.can_edit_roda && !member.can_access_capocanto && member.role !== 'admin';
+  return !hasRodaAccess(member) && !hasCapocantoAccess(member);
 }
 
 function permissionErrorMessage(err: { message?: string; code?: string } | null): string {
   const msg = String(err?.message || '');
-  if (/Cannot revoke your own admin role/i.test(msg)) {
-    return "Tu ne peux pas retirer ton propre rôle d'admin.";
+  if (/Cannot revoke your own CapoCanto admin/i.test(msg)) {
+    return "Tu ne peux pas retirer ton propre rôle d'admin CapoCanto.";
   }
-  if (/Cannot revoke your own Roda/i.test(msg) || /Cannot revoke your own/i.test(msg)) {
-    return 'Tu ne peux pas retirer ton propre accès.';
+  if (/Cannot revoke your own Roda de Notas admin/i.test(msg)) {
+    return 'Tu ne peux pas retirer ton propre rôle Admin Roda.';
+  }
+  if (/Cannot revoke your own Roda/i.test(msg)) {
+    return 'Tu ne peux pas retirer ton propre accès Roda.';
+  }
+  if (/Roda de Notas admin required/i.test(msg)) {
+    return 'Seuls les admins Roda peuvent modifier les accès Roda de Notas.';
+  }
+  if (/CapoCanto admin required/i.test(msg)) {
+    return 'Seuls les admins CapoCanto peuvent modifier les accès CapoCanto.';
   }
   if (/admin role required/i.test(msg) || err?.code === '42501') {
     return 'Seuls les administrateurs peuvent modifier les permissions.';
@@ -60,10 +80,8 @@ const PermissionSwitch: React.FC<PermissionSwitchProps> = ({
   ariaLabel,
   onToggle,
 }) => (
-  <div className="flex items-center justify-between gap-2 min-w-0 sm:flex-col sm:items-center sm:justify-start sm:gap-1">
-    <span className="text-[10px] font-semibold text-muted uppercase tracking-wider whitespace-nowrap">
-      {label}
-    </span>
+  <div className="flex items-center justify-between gap-2 min-w-0">
+    <span className="text-[11px] font-semibold text-ink">{label}</span>
     <button
       type="button"
       role="switch"
@@ -89,7 +107,12 @@ const PermissionSwitch: React.FC<PermissionSwitchProps> = ({
   </div>
 );
 
-export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClose }) => {
+export const MembersModal: React.FC<MembersModalProps> = ({
+  currentUserId,
+  canManageRoda,
+  canManageCapocanto,
+  onClose,
+}) => {
   const [members, setMembers] = useState<Profile[]>([]);
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -123,9 +146,10 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const rodaCount = members.filter((m) => m.can_edit_roda).length;
-  const capoCount = members.filter((m) => m.can_access_capocanto || m.role === 'admin').length;
-  const adminCount = members.filter((m) => m.role === 'admin').length;
+  const rodaCount = members.filter(hasRodaAccess).length;
+  const capoCount = members.filter(hasCapocantoAccess).length;
+  const rodaAdminCount = members.filter((m) => m.is_roda_admin).length;
+  const capoAdminCount = members.filter((m) => m.role === 'admin').length;
   const pendingCount = members.filter(isPendingAccess).length;
 
   const filtered = useMemo(() => {
@@ -149,8 +173,10 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
   const handlePermissionChange = async (member: Profile, field: PermissionField) => {
     if (busyKey) return;
     const isSelf = member.id === currentUserId;
-    if (isSelf && field === 'roda') return;
-    if (isSelf && field === 'admin') return;
+    const isRodaField = field === 'roda' || field === 'rodaAdmin';
+    if (isRodaField && !canManageRoda) return;
+    if (!isRodaField && !canManageCapocanto) return;
+    if (isSelf && (field === 'roda' || field === 'rodaAdmin' || field === 'capoAdmin')) return;
 
     const key = `${member.id}:${field}`;
     setBusyKey(key);
@@ -159,13 +185,15 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
     const payload: {
       target_user_id: string;
       allow_roda?: boolean;
+      allow_roda_admin?: boolean;
       allow_capocanto?: boolean;
       new_role?: UserRole;
     } = { target_user_id: member.id };
 
     if (field === 'roda') payload.allow_roda = !member.can_edit_roda;
+    if (field === 'rodaAdmin') payload.allow_roda_admin = !member.is_roda_admin;
     if (field === 'capocanto') payload.allow_capocanto = !member.can_access_capocanto;
-    if (field === 'admin') payload.new_role = member.role === 'admin' ? 'user' : 'admin';
+    if (field === 'capoAdmin') payload.new_role = member.role === 'admin' ? 'user' : 'admin';
 
     const { data, error } = await supabase.rpc('update_member_permissions', payload);
     if (error) {
@@ -183,6 +211,7 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
         prev.map((m) => {
           if (m.id !== member.id) return m;
           if (field === 'roda') return { ...m, can_edit_roda: !member.can_edit_roda };
+          if (field === 'rodaAdmin') return { ...m, is_roda_admin: !member.is_roda_admin };
           if (field === 'capocanto') return { ...m, can_access_capocanto: !member.can_access_capocanto };
           return { ...m, role: member.role === 'admin' ? 'user' : 'admin' };
         })
@@ -195,32 +224,30 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
     const displayName = memberDisplayName(member);
     const showEmail = Boolean(member.email && member.email !== displayName);
     const isSelf = member.id === currentUserId;
-    const isAdmin = member.role === 'admin';
     const pending = isPendingAccess(member);
-    const capoChecked = Boolean(member.can_access_capocanto);
     const anyBusy = Boolean(busyKey);
+    const rodaDisabled = !canManageRoda || isSelf || anyBusy;
+    const capoAccessDisabled = !canManageCapocanto || anyBusy;
+    const capoAdminDisabled = !canManageCapocanto || isSelf || anyBusy;
 
     return (
-      <div
-        key={member.id}
-        className="p-3 rounded-xl border border-border bg-bg/40 space-y-3"
-      >
+      <div key={member.id} className="p-3 rounded-xl border border-border bg-bg/40 space-y-3">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <span className="text-sm font-semibold text-ink truncate">{displayName}</span>
-              {isAdmin && (
+              {member.is_roda_admin && (
+                <span className="text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded bg-capoeiraBlue-soft text-capoeiraBlue flex-shrink-0">
+                  Admin Roda
+                </span>
+              )}
+              {member.role === 'admin' && (
                 <span className="text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded bg-violet-soft text-violet flex-shrink-0">
-                  Admin
+                  Admin CapoCanto
                 </span>
               )}
             </div>
             {showEmail && <div className="text-[11px] text-muted truncate mt-0.5">{member.email}</div>}
-            {isSelf && (
-              <div className="text-[10px] text-muted mt-1">
-                Tu ne peux pas retirer ton propre accès ni ton rôle d'admin
-              </div>
-            )}
           </div>
           <span
             className={`text-[10px] uppercase tracking-wider font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${
@@ -231,74 +258,103 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3 pt-1 border-t border-border">
-          <PermissionSwitch
-            label="Roda de Notas"
-            checked={Boolean(member.can_edit_roda)}
-            busy={busyKey === `${member.id}:roda`}
-            disabled={isSelf || anyBusy}
-            title={
-              isSelf
-                ? 'Tu ne peux pas retirer ton propre accès'
-                : member.can_edit_roda
-                  ? "Retirer l'accès Roda de Notas"
-                  : "Activer l'accès Roda de Notas"
-            }
-            ariaLabel={
-              isSelf
-                ? 'Tu ne peux pas retirer ton propre accès'
-                : member.can_edit_roda
-                  ? `Retirer l'accès Roda de Notas de ${displayName}`
-                  : `Activer l'accès Roda de Notas de ${displayName}`
-            }
-            onToggle={() => handlePermissionChange(member, 'roda')}
-          />
-          <PermissionSwitch
-            label="CapoCanto"
-            checked={capoChecked}
-            busy={busyKey === `${member.id}:capocanto`}
-            disabled={anyBusy}
-            title={
-              isAdmin
-                ? 'Les administrateurs ont accès à CapoCanto'
-                : member.can_access_capocanto
-                  ? "Retirer l'accès CapoCanto"
-                  : "Activer l'accès CapoCanto"
-            }
-            ariaLabel={
-              member.can_access_capocanto
-                ? `Retirer l'accès CapoCanto de ${displayName}`
-                : `Activer l'accès CapoCanto de ${displayName}`
-            }
-            onToggle={() => handlePermissionChange(member, 'capocanto')}
-          />
-          <PermissionSwitch
-            label="Admin"
-            checked={isAdmin}
-            busy={busyKey === `${member.id}:admin`}
-            disabled={isSelf || anyBusy}
-            title={
-              isSelf
-                ? "Tu ne peux pas retirer ton propre rôle d'admin"
-                : isAdmin
-                  ? "Retirer le rôle d'admin"
-                  : "Nommer administrateur"
-            }
-            ariaLabel={
-              isSelf
-                ? "Tu ne peux pas retirer ton propre rôle d'admin"
-                : isAdmin
-                  ? `Retirer le rôle d'admin de ${displayName}`
-                  : `Nommer ${displayName} administrateur`
-            }
-            onToggle={() => handlePermissionChange(member, 'admin')}
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-border">
+          <div className="rounded-lg border border-border bg-surface p-2.5 space-y-2">
+            <div className="text-[10px] uppercase tracking-wider text-muted font-bold">Roda de Notas</div>
+            <PermissionSwitch
+              label="Accès"
+              checked={Boolean(member.can_edit_roda)}
+              busy={busyKey === `${member.id}:roda`}
+              disabled={rodaDisabled}
+              title={
+                isSelf
+                  ? 'Tu ne peux pas retirer ton propre accès/rôle Roda'
+                  : !canManageRoda
+                    ? 'Réservé aux admins Roda'
+                    : member.can_edit_roda
+                      ? "Retirer l'accès Roda de Notas"
+                      : "Activer l'accès Roda de Notas"
+              }
+              ariaLabel={
+                isSelf
+                  ? 'Tu ne peux pas retirer ton propre accès/rôle Roda'
+                  : member.can_edit_roda
+                    ? `Retirer l'accès Roda de Notas de ${displayName}`
+                    : `Activer l'accès Roda de Notas de ${displayName}`
+              }
+              onToggle={() => handlePermissionChange(member, 'roda')}
+            />
+            <PermissionSwitch
+              label="Admin"
+              checked={Boolean(member.is_roda_admin)}
+              busy={busyKey === `${member.id}:rodaAdmin`}
+              disabled={rodaDisabled}
+              title={
+                isSelf
+                  ? 'Tu ne peux pas retirer ton propre accès/rôle Roda'
+                  : !canManageRoda
+                    ? 'Réservé aux admins Roda'
+                    : member.is_roda_admin
+                      ? 'Retirer le rôle Admin Roda'
+                      : 'Nommer Admin Roda'
+              }
+              ariaLabel={
+                isSelf
+                  ? 'Tu ne peux pas retirer ton propre accès/rôle Roda'
+                  : member.is_roda_admin
+                    ? `Retirer le rôle Admin Roda de ${displayName}`
+                    : `Nommer ${displayName} Admin Roda`
+              }
+              onToggle={() => handlePermissionChange(member, 'rodaAdmin')}
+            />
+          </div>
+
+          <div className="rounded-lg border border-border bg-surface p-2.5 space-y-2">
+            <div className="text-[10px] uppercase tracking-wider text-muted font-bold">CapoCanto</div>
+            <PermissionSwitch
+              label="Accès"
+              checked={Boolean(member.can_access_capocanto)}
+              busy={busyKey === `${member.id}:capocanto`}
+              disabled={capoAccessDisabled}
+              title={
+                !canManageCapocanto
+                  ? 'Réservé aux admins CapoCanto'
+                  : member.can_access_capocanto
+                    ? "Retirer l'accès CapoCanto"
+                    : "Activer l'accès CapoCanto"
+              }
+              ariaLabel={
+                member.can_access_capocanto
+                  ? `Retirer l'accès CapoCanto de ${displayName}`
+                  : `Activer l'accès CapoCanto de ${displayName}`
+              }
+              onToggle={() => handlePermissionChange(member, 'capocanto')}
+            />
+            <PermissionSwitch
+              label="Admin"
+              checked={member.role === 'admin'}
+              busy={busyKey === `${member.id}:capoAdmin`}
+              disabled={capoAdminDisabled}
+              title={
+                isSelf
+                  ? "Tu ne peux pas retirer ton propre rôle d'admin CapoCanto"
+                  : !canManageCapocanto
+                    ? 'Réservé aux admins CapoCanto'
+                    : member.role === 'admin'
+                      ? "Retirer le rôle d'admin CapoCanto"
+                      : 'Nommer admin CapoCanto'
+              }
+              ariaLabel={
+                isSelf
+                  ? "Tu ne peux pas retirer ton propre rôle d'admin CapoCanto"
+                  : member.role === 'admin'
+                    ? `Retirer le rôle d'admin CapoCanto de ${displayName}`
+                    : `Nommer ${displayName} admin CapoCanto`
+              }
+              onToggle={() => handlePermissionChange(member, 'capoAdmin')}
+            />
+          </div>
         </div>
-        {isAdmin && (
-          <p className="text-[10px] text-muted">
-            Les administrateurs ont accès à CapoCanto.
-          </p>
-        )}
       </div>
     );
   };
@@ -333,8 +389,8 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
             son accès ci-dessous.
           </p>
           <p className="text-xs text-muted leading-relaxed">
-            Le rôle <span className="font-semibold text-ink">Admin</span> permet de gérer les membres et
-            de modifier les chants CapoCanto.
+            Admin Roda gère les accès Roda de Notas ; Admin CapoCanto modifie les chants et gère les accès
+            CapoCanto.
           </p>
 
           <div className="flex items-center gap-2 px-3 py-2 bg-bg border border-border rounded-xl">
@@ -350,7 +406,8 @@ export const MembersModal: React.FC<MembersModalProps> = ({ currentUserId, onClo
           </div>
 
           <div className="text-[11px] text-muted font-medium">
-            {rodaCount} Roda · {capoCount} CapoCanto · {adminCount} admin{adminCount !== 1 ? 's' : ''}
+            {rodaCount} Roda · {capoCount} CapoCanto · {rodaAdminCount} admin{rodaAdminCount !== 1 ? 's' : ''} Roda ·{' '}
+            {capoAdminCount} admin{capoAdminCount !== 1 ? 's' : ''} CapoCanto
             {pendingCount > 0 ? ` · ${pendingCount} en attente` : ''}
           </div>
 

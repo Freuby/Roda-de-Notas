@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clock, LogOut, Moon, RefreshCw, Sun } from 'lucide-react';
+import { Clock, LogOut, Moon, RefreshCw, Sun, Users } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 
 interface PendingAccessScreenProps {
@@ -8,6 +8,7 @@ interface PendingAccessScreenProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onCheckAccess: () => void;
+  onOpenMembers?: () => void;
 }
 
 export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
@@ -16,6 +17,7 @@ export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
   theme,
   onToggleTheme,
   onCheckAccess,
+  onOpenMembers,
 }) => {
   return (
     <div className="relative w-full min-h-screen flex items-center justify-center bg-bg text-ink p-4 transition-colors duration-300">
@@ -58,6 +60,16 @@ export const PendingAccessScreen: React.FC<PendingAccessScreenProps> = ({
             <RefreshCw className={`w-4 h-4 ${checking ? 'animate-spin' : ''}`} />
             <span>{checking ? 'Vérification…' : 'Vérifier mon accès'}</span>
           </button>
+          {onOpenMembers && (
+            <button
+              type="button"
+              onClick={onOpenMembers}
+              className="w-full border border-border text-ink py-2.5 rounded-lg text-sm font-semibold hover:bg-bg transition-colors inline-flex items-center justify-center gap-2"
+            >
+              <Users className="w-4 h-4" />
+              <span>Membres</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => supabase.auth.signOut()}

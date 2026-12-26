@@ -41,7 +41,8 @@ export const App: React.FC = () => {
 
   // --- Hooks ---
   const { theme, toggleTheme } = useTheme();
-  const hasRodaAccess = Boolean(session && profile?.can_edit_roda);
+  const hasRodaAccess = Boolean(session && (profile?.can_edit_roda || profile?.is_roda_admin));
+  const canManageMembers = Boolean(profile?.is_roda_admin || profile?.role === 'admin');
   const data = useRodaData(hasRodaAccess ? session : null, setToastMessage);
   const search = useSearch();
   const history = useBlockHistory();
@@ -558,7 +559,7 @@ export const App: React.FC = () => {
     setProfileError(null);
     const { data, error } = await supabase
       .from('profiles')
-      .select('id, first_name, last_name, email, role, can_edit_roda')
+      .select('id, first_name, last_name, email, role, can_edit_roda, is_roda_admin, can_access_capocanto')
       .eq('id', userId)
       .maybeSingle();
 
@@ -579,6 +580,8 @@ export const App: React.FC = () => {
         email: fallbackEmail ?? null,
         role: 'user',
         can_edit_roda: false,
+        is_roda_admin: false,
+        can_access_capocanto: false,
       });
     } else {
       setProfile(data as Profile);
@@ -630,15 +633,26 @@ export const App: React.FC = () => {
       />
     );
   }
-  if (!profile?.can_edit_roda) {
+  if (!hasRodaAccess) {
     return (
-      <PendingAccessScreen
-        checking={profileLoading}
-        error={profileError}
-        theme={theme}
-        onToggleTheme={toggleTheme}
-        onCheckAccess={() => loadCurrentProfile(session.user.id, session.user.email)}
-      />
+      <>
+        <PendingAccessScreen
+          checking={profileLoading}
+          error={profileError}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onCheckAccess={() => loadCurrentProfile(session.user.id, session.user.email)}
+          onOpenMembers={canManageMembers ? () => setShowMembers(true) : undefined}
+        />
+        {showMembers && canManageMembers && (
+          <MembersModal
+            currentUserId={session.user.id}
+            canManageRoda={Boolean(profile?.is_roda_admin)}
+            canManageCapocanto={profile?.role === 'admin'}
+            onClose={() => setShowMembers(false)}
+          />
+        )}
+      </>
     );
   }
 
@@ -683,7 +697,7 @@ export const App: React.FC = () => {
         onOpenSearch={handleOpenSearch}
         theme={theme}
         onToggleTheme={toggleTheme}
-        isAdmin={profile?.role === 'admin'}
+        isAdmin={canManageMembers}
         onOpenMembers={() => setShowMembers(true)}
       />
 
@@ -803,9 +817,11 @@ export const App: React.FC = () => {
         />
       )}
 
-      {showMembers && profile?.role === 'admin' && (
+      {showMembers && canManageMembers && (
         <MembersModal
           currentUserId={session.user.id}
+          canManageRoda={Boolean(profile?.is_roda_admin)}
+          canManageCapocanto={profile?.role === 'admin'}
           onClose={() => setShowMembers(false)}
         />
       )}

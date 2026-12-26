@@ -19,6 +19,7 @@ export interface Profile {
   email?: string | null;
   role?: UserRole;
   can_edit_roda?: boolean;
+  is_roda_admin?: boolean;
   can_access_capocanto?: boolean;
 }
 
